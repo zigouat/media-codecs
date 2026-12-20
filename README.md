@@ -18,7 +18,7 @@ Requires Zig 0.17.1 or later.
 Add the package to your `build.zig.zon`:
 
 ```sh
-zig fetch --save git+https://github.com/zigouat/media_codecs
+zig fetch --save git+https://github.com/zigouat/media-codecs
 ```
 
 Then import the module in your `build.zig`:

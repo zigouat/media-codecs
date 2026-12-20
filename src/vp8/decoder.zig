@@ -26,8 +26,14 @@ feature_data: FeatureData,
 width: CompressedFrame.Dimension,
 height: CompressedFrame.Dimension,
 macroblocks: Macroblock.List,
+skip_loop_filter: bool = false,
 
-pub fn init(allocator: std.mem.Allocator) Decoder {
+pub const InitConfig = struct {
+    /// If true, the decoder will skip the loop filter stage.
+    skip_loop_filter: bool = false,
+};
+
+pub fn init(allocator: std.mem.Allocator, init_config: InitConfig) Decoder {
     return .{
         .allocator = allocator,
         .frames = @splat(.empty),
@@ -35,10 +41,10 @@ pub fn init(allocator: std.mem.Allocator) Decoder {
         .probs = .default,
         .lf_deltas = .zero,
         .feature_data = .init,
-        // Only read after a keyframe has set them; NoReferenceFrame guards earlier interframes.
         .width = undefined,
         .height = undefined,
         .macroblocks = .empty,
+        .skip_loop_filter = init_config.skip_loop_filter,
     };
 }
 
@@ -110,7 +116,7 @@ pub fn decode(dec: *Decoder, input: []const u8) !?Frame.View {
     }
 
     var lf_levels: [4][4][4]u7 = undefined;
-    const apply_loop_filter = compressed_frame.header.loop_filter_level != 0;
+    const apply_loop_filter = !dec.skip_loop_filter and compressed_frame.header.loop_filter_level != 0;
     if (apply_loop_filter) compressed_frame.buildLoopFilterLevels(&lf_levels, &dec.feature_data);
 
     var planes = frame.visiblePlanes();
@@ -295,7 +301,7 @@ test "decode matches ffmpeg with loop filter" {
         const yuv = try dir.readFileAlloc(testing.io, try std.fmt.bufPrint(&path_buf, "fixtures/vp8/{s}_lf.yuv", .{fixture.name}), testing.allocator, .unlimited);
         defer testing.allocator.free(yuv);
 
-        var dec = Decoder.init(testing.allocator);
+        var dec = Decoder.init(testing.allocator, .{});
         defer dec.deinit();
         // Keyframes are always shown.
         const view = (try dec.decode(data)).?;
@@ -335,7 +341,7 @@ test "interframe sequences match the reference decoders" {
         .{ .name = "segmentation_176x144", .width = 176, .height = 144 },
     };
 
-    var dec = Decoder.init(testing.allocator);
+    var dec = Decoder.init(testing.allocator, .{});
     defer dec.deinit();
 
     for (sequences) |sequence| try expectSequence(&dec, sequence.name, sequence.width, sequence.height);
@@ -349,7 +355,7 @@ test "reference counts match the slots pointing at each frame" {
     const inter = try dir.readFileAlloc(testing.io, "fixtures/vp8/interframe_176x144_intra.vp8", testing.allocator, .unlimited);
     defer testing.allocator.free(inter);
 
-    var dec = Decoder.init(testing.allocator);
+    var dec = Decoder.init(testing.allocator, .{});
     defer dec.deinit();
     try testing.expectError(error.NoReferenceFrame, dec.decode(inter));
 
