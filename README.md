@@ -13,7 +13,7 @@ Audio/Video codecs implemented in pure Zig, with no C dependencies.
 
 ## Installation
 
-Requires Zig 0.17.1 or later.
+Requires Zig 0.17.1
 
 Add the package to your `build.zig.zon`:
 
